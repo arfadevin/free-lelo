@@ -7,6 +7,9 @@ A single Cloudflare Worker project for the **Free Lelo** subdomain service. The 
 ## What is included
 
 - Responsive purple/light + dark UI: home/search, checkout, dashboard, DNS manager, step-by-step hosting guides, abuse reports, terms, and protected admin panel.
+- A site-wide motion system: scroll-triggered section reveals, animated page transitions, floating hero artwork, button ripples, hover polish, a reading-progress bar, and accessible focus states. Animations are automatically reduced for visitors who prefer reduced motion.
+- SEO foundation: descriptive meta tags, canonical URLs, per-route titles/descriptions, Open Graph and Twitter cards, JSON-LD website/organization/service/FAQ data, `robots.txt`, `sitemap.xml`, and a complete favicon/icon set with a web manifest.
+- In-app back navigation: the browser back button returns to the previous screen, and at the first screen it stays inside the app instead of leaving the site.
 - Google-only Firebase Authentication in the browser. Every protected API request independently verifies the Firebase ID token on the Worker using Google’s Secure Token signing certificates, issuer, audience, expiry, verified email, and Google provider claim.
 - D1 schema and migration with indexes for name availability, user dashboards, DNS, payments, abuse reports, settings, admin activity, guide screenshots, and rate-limit buckets.
 - DNS A/CNAME/TXT/NS operations sent **only** from the Worker to the Cloudflare API. Zone token is a Worker secret; records are created with `proxied: false`.

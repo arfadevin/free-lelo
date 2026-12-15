@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   AlertCircle, ArrowDownRight, ArrowRight, ArrowUpRight, BadgeCheck, Ban, BookOpen, Check,
   CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Clipboard, Cloud, Copy, CreditCard,
@@ -23,20 +23,55 @@ type ToastState = { text: string; kind: 'success' | 'error' | 'info' };
 
 type Navigate = (path: string) => void;
 
+type AppHistoryState = { flApp: true; guard: boolean; path: string };
+
 function useLocationState() {
   const [route, setRoute] = useState(window.location.pathname);
   const [query, setQuery] = useState(window.location.search);
+  const routeRef = useRef(window.location.pathname);
+  const queryRef = useRef(window.location.search);
+
   useEffect(() => {
-    const update = () => { setRoute(window.location.pathname); setQuery(window.location.search); };
-    window.addEventListener('popstate', update);
-    return () => window.removeEventListener('popstate', update);
+    // Keep one guard history entry beneath the current page so the browser/phone
+    // back button navigates within the app and never leaves the site completely.
+    const initialUrl = window.location.pathname + window.location.search + window.location.hash;
+    const existing = window.history.state as Partial<AppHistoryState> | null;
+    if (!existing?.flApp) {
+      window.history.replaceState({ flApp: true, guard: true, path: initialUrl }, '', initialUrl);
+      window.history.pushState({ flApp: true, guard: false, path: initialUrl }, '', initialUrl);
+    }
+
+    const onPopState = () => {
+      const state = window.history.state as Partial<AppHistoryState> | null;
+      if (!state?.flApp || state.guard) {
+        // Back was pressed at the first in-app screen: stay on the current page
+        // and re-arm the guard entry instead of letting the browser exit.
+        const current = routeRef.current + queryRef.current;
+        window.history.pushState({ flApp: true, guard: false, path: current }, '', current);
+        return;
+      }
+      const nextPath = state.path || (window.location.pathname + window.location.search + window.location.hash);
+      const nextUrl = new URL(nextPath, window.location.origin);
+      routeRef.current = nextUrl.pathname;
+      queryRef.current = nextUrl.search;
+      setRoute(nextUrl.pathname);
+      setQuery(nextUrl.search);
+      if (nextUrl.hash) window.setTimeout(() => document.querySelector(nextUrl.hash)?.scrollIntoView({ behavior: 'smooth' }), 80);
+      else window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, []);
+
   const navigate = useCallback((path: string) => {
-    window.history.pushState({}, '', path);
-    setRoute(window.location.pathname);
-    setQuery(window.location.search);
-    const hash = new URL(path, window.location.origin).hash;
-    if (hash) window.setTimeout(() => document.querySelector(hash)?.scrollIntoView({ behavior: 'smooth' }), 80);
+    window.history.pushState({ flApp: true, guard: false, path }, '', path);
+    const nextUrl = new URL(path, window.location.origin);
+    routeRef.current = nextUrl.pathname;
+    queryRef.current = nextUrl.search;
+    setRoute(nextUrl.pathname);
+    setQuery(nextUrl.search);
+    if (nextUrl.hash) window.setTimeout(() => document.querySelector(nextUrl.hash)?.scrollIntoView({ behavior: 'smooth' }), 80);
     else window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
   return { route, query, navigate };
@@ -548,6 +583,169 @@ export default function App() {
     localStorage.setItem('free-lelo-theme', dark ? 'dark' : 'light');
   }, [dark]);
 
+  // Dynamic SEO metadata for every client-side route.
+  useEffect(() => {
+    const siteOrig = 'https://lf1.in';
+    const site = config.siteName || 'Free Lelo';
+    const root = config.rootDomain || 'lf1.in';
+    const partsForSeo = route.split('/').filter(Boolean);
+    let title = `${site} — Free Subdomain on ${root} | Live in 3 Steps`;
+    let description = `Claim your own subdomain on ${root}. Pick a name, connect it to Vercel, Netlify, Hostinger or InfinityFree, and go live in minutes with simple DNS controls.`;
+    let robots = 'index, follow, max-image-preview:large, max-snippet:-1';
+    if (route === '/guides') {
+      title = `Hosting Setup Guides — Connect Your Subdomain | ${site}`;
+      description = `Step-by-step guides for connecting your ${root} subdomain to Vercel, Netlify, Hostinger and InfinityFree with DNS-only records.`;
+    } else if (route === '/report') {
+      title = `Report Abuse — ${site}`;
+      description = `Report phishing, malware, spam or other abuse on a ${root} subdomain. Every report is reviewed by our admin team.`;
+      robots = 'index, follow';
+    } else if (route === '/terms') {
+      title = `Terms of Use — ${site}`;
+      description = `Read the terms of use for ${site} subdomains on ${root}, including acceptable use, payments, expiry and DNS rules.`;
+      robots = 'index, follow';
+    } else if (route === '/dashboard') {
+      title = `Dashboard — ${site}`;
+      description = 'Manage your subdomains, renewals and DNS records.';
+      robots = 'noindex, nofollow';
+    } else if (route === '/admin') {
+      title = `Admin Panel — ${site}`;
+      description = 'Protected administration area.';
+      robots = 'noindex, nofollow';
+    } else if (partsForSeo[0] === 'checkout' && partsForSeo[1]) {
+      title = `Checkout — ${partsForSeo[1]}.${root} | ${site}`;
+      description = `Complete secure checkout for ${partsForSeo[1]}.${root} and activate your subdomain.`;
+      robots = 'noindex, nofollow';
+    } else if (partsForSeo[0] === 'manage' && partsForSeo[1]) {
+      title = `Manage DNS — ${site}`;
+      description = 'Add, edit and delete DNS records for your subdomain.';
+      robots = 'noindex, nofollow';
+    } else if (partsForSeo.length > 0) {
+      title = `Page not found — ${site}`;
+      description = 'The page you were looking for could not be found.';
+      robots = 'noindex, follow';
+    }
+    if (new URLSearchParams(query).get('payment')) {
+      title = `Payment Status — ${site}`;
+      description = 'Verify your payment securely and activate your subdomain.';
+      robots = 'noindex, nofollow';
+    }
+    const canonicalUrl = `${siteOrig}${route === '/' ? '/' : route}`;
+    document.title = title;
+    const setMeta = (selector: string, value: string) => {
+      const element = document.head.querySelector<HTMLMetaElement>(selector);
+      if (element) element.setAttribute('content', value);
+    };
+    setMeta('#meta-description', description);
+    setMeta('meta[name="robots"]', robots);
+    setMeta('#og-title', title);
+    setMeta('#og-description', description);
+    setMeta('#og-url', canonicalUrl);
+    setMeta('#twitter-title', title);
+    setMeta('#twitter-description', description);
+    const canonical = document.getElementById('canonical-link');
+    if (canonical) canonical.setAttribute('href', canonicalUrl);
+  }, [route, query, config.siteName, config.rootDomain]);
+
+  // Scroll progress bar + sticky header shadow.
+  useEffect(() => {
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const doc = document.documentElement;
+      const max = Math.max(1, doc.scrollHeight - doc.clientHeight);
+      const progress = Math.min(1, Math.max(0, doc.scrollTop / max));
+      const bar = document.querySelector<HTMLElement>('.scroll-progress');
+      if (bar) bar.style.transform = `scaleX(${progress})`;
+      doc.classList.toggle('is-scrolled', doc.scrollTop > 8);
+    };
+    const onScroll = () => { if (!frame) frame = window.requestAnimationFrame(update); };
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, [route, query]);
+
+  // Reveal-on-scroll animations, including content loaded asynchronously.
+  useEffect(() => {
+    const stage = document.querySelector<HTMLElement>('.page-stage');
+    if (!stage) return;
+    const selector = [
+      '.hero-copy', '.hero-art', '.section-heading', '.step-card', '.value-card', '.control-visual',
+      '.control-copy > *', '.faq-intro', '.faq-list', '.cta-band > div', '.page-heading-row', '.stat-card',
+      '.domain-card', '.empty-state', '.checkout-copy', '.checkout-card', '.payment-result-card',
+      '.manage-heading', '.dns-workspace', '.propagation-note', '.guides-hero', '.guide-provider-tabs',
+      '.guide-panel', '.guide-footnote', '.guide-bottom-cta', '.report-intro', '.report-form-card',
+      '.report-success', '.terms-page > h1', '.terms-lead', '.terms-list article', '.not-found-art',
+      '.not-found h1', '.not-found p', '.admin-page-head', '.admin-main', '.login-prompt',
+      '.site-footer .footer-brand', '.site-footer .footer-links', '.footer-bottom',
+    ].join(', ');
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const observer = !reduceMotion && 'IntersectionObserver' in window
+      ? new IntersectionObserver((entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('is-visible');
+              observer?.unobserve(entry.target);
+            }
+          });
+        }, { threshold: 0.08, rootMargin: '0px 0px -36px 0px' })
+      : null;
+    const seen = new WeakSet<Element>();
+    const register = (element: Element) => {
+      if (seen.has(element)) return;
+      seen.add(element);
+      const el = element as HTMLElement;
+      el.classList.add('reveal');
+      const parent = el.parentElement;
+      const index = parent ? Array.from(parent.children).indexOf(el) : 0;
+      el.style.setProperty('--reveal-delay', `${Math.min(Math.max(index, 0), 6) * 65}ms`);
+      if (observer) observer.observe(el);
+      else el.classList.add('is-visible');
+    };
+    stage.querySelectorAll(selector).forEach(register);
+    const mutationObserver = new MutationObserver((mutations) => {
+      mutations.forEach((mutation) => {
+        mutation.addedNodes.forEach((node) => {
+          if (!(node instanceof Element)) return;
+          if (node.matches(selector)) register(node);
+          node.querySelectorAll(selector).forEach(register);
+        });
+      });
+    });
+    mutationObserver.observe(stage, { childList: true, subtree: true });
+    return () => {
+      mutationObserver.disconnect();
+      observer?.disconnect();
+    };
+  }, [route, query]);
+
+  // Ripple effect for buttons and interactive controls.
+  useEffect(() => {
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.button !== 0) return;
+      const target = event.target instanceof Element
+        ? event.target.closest<HTMLElement>('.button, .icon-button, .nav-link, .text-action, .faq-question, .admin-nav-item, .guide-provider-tabs button')
+        : null;
+      if (!target || (target instanceof HTMLButtonElement && target.disabled)) return;
+      const rect = target.getBoundingClientRect();
+      const ink = document.createElement('span');
+      ink.className = 'ripple-ink';
+      const size = Math.max(rect.width, rect.height) * 1.8;
+      ink.style.width = `${size}px`;
+      ink.style.height = `${size}px`;
+      ink.style.left = `${event.clientX - rect.left - size / 2}px`;
+      ink.style.top = `${event.clientY - rect.top - size / 2}px`;
+      target.appendChild(ink);
+      window.setTimeout(() => ink.remove(), 650);
+    };
+    document.addEventListener('pointerdown', onPointerDown, { passive: true });
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, []);
+
   useEffect(() => {
     const protectImages = (event: Event) => {
       const target = event.target;
@@ -617,5 +815,5 @@ export default function App() {
     page = <NotFoundPage navigate={navigate} />;
   }
 
-  return <div className="app-shell"><Header config={config} user={firebaseUser} profile={profile} onLogin={() => setLoginOpen(true)} onLogout={() => void logout()} navigate={navigate} dark={dark} toggleTheme={() => setDark((value) => !value)} /><div className="page-content">{page}</div><Footer config={config} navigate={navigate} /><AuthModal open={loginOpen} onClose={() => setLoginOpen(false)} onSuccess={onLoginSuccess} /><Toast toast={toast} dismiss={() => setToast(null)} />{authLoading && <div className="auth-loading-scrim"><span className="spinner" /></div>}</div>;
+  return <div className="app-shell"><div className="scroll-progress" aria-hidden="true" /><a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); const content = document.getElementById('main-content'); content?.focus(); content?.scrollIntoView({ behavior: 'smooth' }); }}>Skip to content</a><Header config={config} user={firebaseUser} profile={profile} onLogin={() => setLoginOpen(true)} onLogout={() => void logout()} navigate={navigate} dark={dark} toggleTheme={() => setDark((value) => !value)} /><div className="page-content" id="main-content" tabIndex={-1}><div className="page-stage" key={`${route}${query}`}>{page}</div></div><Footer config={config} navigate={navigate} /><AuthModal open={loginOpen} onClose={() => setLoginOpen(false)} onSuccess={onLoginSuccess} /><Toast toast={toast} dismiss={() => setToast(null)} />{authLoading && <div className="auth-loading-scrim"><span className="spinner" /></div>}</div>;
 }

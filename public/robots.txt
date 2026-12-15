@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /dashboard
+Disallow: /checkout/
+Disallow: /manage/
+
+Sitemap: https://lf1.in/sitemap.xml
