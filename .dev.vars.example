@@ -1,0 +1,11 @@
+# Copy to .dev.vars for local Worker development. Never use test values in production.
+# Required server-side secrets:
+ADMIN_EMAILS=admin@example.com
+SETTINGS_ENCRYPTION_KEY=ed0cb8a8b3a54110ac8c4ba771c3043d24463b0cd754b8420dce7f47f6bb7abe
+TURNSTILE_SECRET_KEY=replace-me
+CLOUDFLARE_API_TOKEN=replace-me
+CLOUDFLARE_ZONE_ID=replace-me
+RATE_LIMIT_SALT=local-test-rate-limit-salt-6191aaaf21e5851c
+
+# FIREBASE_PROJECT_ID, SITE_URL and ROOT_DOMAIN are configured in wrangler.toml.
+# ZapUPI credentials and the imgbb API key are added through the protected admin panel.
