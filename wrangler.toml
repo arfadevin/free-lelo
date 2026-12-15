@@ -22,7 +22,7 @@ crons = ["17 3 * * *"]
 [vars]
 ROOT_DOMAIN = "lf1.in"
 SITE_URL = "https://lf1.in"
-FIREBASE_PROJECT_ID = "replace-with-your-firebase-project-id"
+FIREBASE_PROJECT_ID = "lf1domain"
 
 [observability]
 enabled = true
